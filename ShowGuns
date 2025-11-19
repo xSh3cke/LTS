@@ -1,0 +1,239 @@
+-- =====================================================
+-- ESP TOOLS SLOTS v4.6 - TEXTO AUTO-AJUSTE DINÁMICO
+-- CUANTOS MÁS TOOLS → MÁS PEQUEÑO EL TEXTO
+-- MÁX 5 TOOLS + "…" | ULTRA DISCRETO
+-- LocalScript en StarterPlayerScripts
+-- =====================================================
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local Player = Players.LocalPlayer
+local ESP_ENABLED = true
+local ESP_OBJECTS = {}
+
+-- HIDDEN TOOLS (COMPLETO)
+local HIDDEN_TOOLS = {
+    "Fist", "Phone", "DefaultChatSystemChatCommands", "ScreenGui", "LeaderboardStats",
+    "Speed Loader", "Extended Clip", "Heavy Magazine", "Drum Magazine", "Standard Clip",
+    "StandardClip", "ExtendedClip", "HeavyMag", "DrumMag", "SpeedLoader"
+}
+
+local TOOL_COLORS = {
+    ["Extended"] = Color3.fromRGB(138, 43, 226),
+    ["Heavy"]    = Color3.fromRGB(100, 149, 237),
+    ["Drum"]     = Color3.fromRGB(220, 20, 60)
+}
+
+local function isHiddenTool(name)
+    local low = name:lower()
+    for _, h in pairs(HIDDEN_TOOLS) do
+        if name == h or low:find(h:lower()) or h:lower():find(low) then
+            return true
+        end
+    end
+    return false
+end
+
+local function getToolColor(name)
+    for prefix, color in pairs(TOOL_COLORS) do
+        if name:find(prefix) then return color end
+    end
+    return Color3.fromRGB(180, 180, 180) -- Gris
+end
+
+-- FORMATEAR + AUTO-AJUSTE DE TAMAÑO
+local function formatTools(tools)
+    if #tools == 0 then return "" end
+
+    local maxShow = 5
+    local display = {}
+
+    for i = 1, math.min(#tools, maxShow) do
+        table.insert(display, tools[i])
+    end
+    if #tools > maxShow then
+        table.insert(display, "…")
+    end
+
+    return table.concat(display, ", ")
+end
+
+-- TAMAÑO DE TEXTO DINÁMICO SEGÚN CANTIDAD
+local function getDynamicTextSize(toolCount)
+    if toolCount <= 1 then return 13 end
+    if toolCount == 2 then return 12 end
+    if toolCount == 3 then return 11 end
+    if toolCount == 4 then return 10 end
+    if toolCount >= 5 then return 9 end   -- MÁXIMO 5+ → texto súper pequeño
+    return 11
+end
+
+-- GUI + BOTÓN
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "ToolESP"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = Player:WaitForChild("PlayerGui")
+
+local ToggleBtn = Instance.new("TextButton")
+ToggleBtn.Size = UDim2.new(0, 80, 0, 25)
+ToggleBtn.Position = UDim2.new(0, 10, 0, 10)
+ToggleBtn.BackgroundColor3 = Color3.fromRGB(0, 255, 0)
+ToggleBtn.Text = "ESP ON"
+ToggleBtn.TextColor3 = Color3.new(1,1,1)
+ToggleBtn.TextScaled = true
+ToggleBtn.Font = Enum.Font.GothamBold
+ToggleBtn.Parent = ScreenGui
+
+-- OBTENER TOOLS
+local function getPlayerTools(plr)
+    local tools = {}
+    local backpack = plr:FindFirstChild("Backpack")
+    local char = plr.Character
+
+    if backpack then
+        for _, t in pairs(backpack:GetChildren()) do
+            if t:IsA("Tool") and not isHiddenTool(t.Name) then
+                table.insert(tools, t.Name)
+            end
+        end
+    end
+    if char then
+        local eq = char:FindFirstChildOfClass("Tool")
+        if eq and not isHiddenTool(eq.Name) then
+            table.insert(tools, eq.Name .. "*")
+        end
+    end
+    return tools
+end
+
+-- CREAR ESP CON TAMAÑO DINÁMICO
+local function createESP(plr)
+    if plr == Player or ESP_OBJECTS[plr] then return end
+
+    local tools = getPlayerTools(plr)
+    if #tools == 0 then return end
+
+    local head = plr.Character and plr.Character:FindFirstChild("Head")
+    if not head then return end
+
+    local bill = Instance.new("BillboardGui")
+    bill.Name = "ToolESP"
+    bill.Size = UDim2.new(0, 95, 0, 22)
+    bill.StudsOffset = Vector3.new(0, 2.2, 0)
+    bill.Adornee = head
+    bill.Parent = head
+    bill.AlwaysOnTop = true
+
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(1, 0, 1, 0)
+    frame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    frame.BackgroundTransparency = 0.5
+    frame.BorderSizePixel = 0
+    frame.Parent = bill
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 4)
+    corner.Parent = frame
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, -4, 1, 0)
+    label.Position = UDim2.new(0, 2, 0, 0)
+    label.BackgroundTransparency = 1
+    label.Text = formatTools(tools)
+    label.TextColor3 = getToolColor(tools[1])
+    label.TextScaled = false
+    label.TextSize = getDynamicTextSize(#tools)   -- ← AQUÍ SE AJUSTA AUTOMÁTICO
+    label.Font = Enum.Font.GothamBold
+    label.TextWrapped = true
+    label.TextXAlignment = Enum.TextXAlignment.Center
+    label.Parent = frame
+
+    ESP_OBJECTS[plr] = {Billboard = bill, Label = label}
+end
+
+-- UPDATE CON TAMAÑO DINÁMICO
+local function updateESP()
+    if not ESP_ENABLED then return end
+
+    for plr, esp in pairs(ESP_OBJECTS) do
+        if not (plr and plr.Parent and plr.Character and plr.Character:FindFirstChild("Head")) then
+            if esp.Billboard then esp.Billboard:Destroy() end
+            ESP_OBJECTS[plr] = nil
+            continue
+        end
+
+        local tools = getPlayerTools(plr)
+        if #tools == 0 then
+            esp.Billboard:Destroy()
+            ESP_OBJECTS[plr] = nil
+            continue
+        end
+
+        esp.Label.Text = formatTools(tools)
+        esp.Label.TextColor3 = getToolColor(tools[1])
+        esp.Label.TextSize = getDynamicTextSize(#tools)  -- ← SE AJUSTA EN TIEMPO REAL
+
+        local dist = 9999
+        if Player.Character and Player.Character:FindFirstChild("HumanoidRootPart") and plr.Character:FindFirstChild("HumanoidRootPart") then
+            dist = (Player.Character.HumanoidRootPart.Position - plr.Character.HumanoidRootPart.Position).Magnitude
+        end
+        esp.Billboard.Enabled = dist < 2000
+    end
+end
+
+-- TOGGLE INSTANTÁNEO
+ToggleBtn.MouseButton1Click:Connect(function()
+    ESP_ENABLED = not ESP_ENABLED
+    ToggleBtn.Text = ESP_ENABLED and "ESP ON" or "ESP OFF"
+    ToggleBtn.BackgroundColor3 = ESP_ENABLED and Color3.fromRGB(0,255,0) or Color3.fromRGB(255,0,0)
+
+    if ESP_ENABLED then
+        for _, p in pairs(Players:GetPlayers()) do
+            if p ~= Player then createESP(p) end
+        end
+    else
+        for _, esp in pairs(ESP_OBJECTS) do
+            if esp.Billboard then esp.Billboard:Destroy() end
+        end
+        ESP_OBJECTS = {}
+    end
+end)
+
+UserInputService.InputBegan:Connect(function(i)
+    if i.KeyCode == Enum.KeyCode.F1 then
+        ToggleBtn.MouseButton1Click:Fire()
+    end
+end)
+
+-- INICIALIZACIÓN
+local function init(plr)
+    if plr == Player then return end
+    createESP(plr)
+end
+
+for _, p in pairs(Players:GetPlayers()) do init(p) end
+Players.PlayerAdded:Connect(init)
+
+Players.PlayerAdded:Connect(function(p)
+    p.CharacterAdded:Connect(function() wait(0.1) init(p) end)
+end)
+for _, p in pairs(Players:GetPlayers()) do
+    if p.Character then
+        p.CharacterAdded:Connect(function() wait(0.1) init(p) end)
+    end
+end
+
+Players.PlayerRemoving:Connect(function(p)
+    if ESP_OBJECTS[p] and ESP_OBJECTS[p].Billboard then
+        ESP_OBJECTS[p].Billboard:Destroy()
+    end
+    ESP_OBJECTS[p] = nil
+end)
+
+RunService.Heartbeat:Connect(updateESP)
+
+print("ESP TOOLS v4.6 CARGADO!")
+print("MÁS TOOLS = MÁS PEQUEÑO EL TEXTO (9-13px)")
+print("Máx 5 tools + '…' | Ultra discreto | F1 instantáneo")
